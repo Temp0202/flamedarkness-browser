@@ -50,10 +50,10 @@ ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 ICON_DIR = ASSETS_DIR / "icons"
 
 def load_icon(name):
-    path = ICON_DIR / f"{name}.svg"  # change to .png if needed
+    path = ICON_DIR / f"{name}.svg"
     if not path.is_file():
         print(f"Missing icon: {path}", file=sys.stderr)
-        return QIcon()  # Qt shows the text instead
+        return QIcon()
     return QIcon(str(path))
 
 
@@ -603,9 +603,9 @@ class FlameDarknessWindow(QMainWindow):
             action.setToolTip(tooltip)
 
         self.url_bar = QLineEdit()
-        self.url_bar.setPlaceholderText("Search or enter website name")
+        self.url_bar.setPlaceholderText("Search or enter url")
         self.url_bar.setClearButtonEnabled(True)
-        self.url_bar.setMinimumWidth(280)
+        self.url_bar.setMinimumWidth(600)
         self.url_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.url_bar.returnPressed.connect(self.navigate_to_url)
         navigation_toolbar.addWidget(self.url_bar)
