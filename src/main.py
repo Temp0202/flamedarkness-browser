@@ -11,8 +11,8 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from PyQt6 import sip
-from PyQt6.QtCore import QSettings, QStandardPaths, QThread, QTimer, Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QCursor, QKeySequence, QShortcut
+from PyQt6.QtCore import QSettings, QSize, QStandardPaths, QThread, QTimer, Qt, QUrl, pyqtSignal
+from PyQt6.QtGui import QCursor, QKeySequence, QShortcut, QIcon
 from PyQt6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
     QWebEnginePage,
@@ -42,7 +42,19 @@ from PyQt6.QtWidgets import (
     QToolBar,
     QVBoxLayout,
     QWidget,
+    QStyle
 )
+
+
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+ICON_DIR = ASSETS_DIR / "icons"
+
+def load_icon(name):
+    path = ICON_DIR / f"{name}.svg"
+    if not path.is_file():
+        print(f"Missing icon: {path}", file=sys.stderr)
+        return QIcon()
+    return QIcon(str(path))
 
 
 class PrivacyRequestInterceptor(QWebEngineUrlRequestInterceptor):
@@ -579,16 +591,21 @@ class FlameDarknessWindow(QMainWindow):
         navigation_toolbar.setMovable(False)
         navigation_toolbar.setFloatable(False)
         self.addToolBar(navigation_toolbar)
-        navigation_toolbar.addAction("Back", self.active_view_back)
-        navigation_toolbar.addAction("Forward", self.active_view_forward)
-        navigation_toolbar.addAction("Reload", self.active_view_reload)
-        navigation_toolbar.addAction("Home", self.go_home)
-        navigation_toolbar.addAction("New Tab", lambda: self.add_tab(self.home_url))
+        navigation_toolbar.setIconSize(QSize(20, 20))
+        for icon_name, text, tooltip, callback in (
+            ("back", "Back", "Back (Alt+Left)", self.active_view_back),
+            ("forward", "Forward", "Forward (Alt+Right)", self.active_view_forward),
+            ("reload", "Reload", "Reload (Ctrl+R)", self.active_view_reload),
+            ("home", "Home", "Home", self.go_home),
+            ("new_tab", "New Tab", "New tab (Ctrl+T)", lambda: self.add_tab(self.home_url)),
+        ):
+            action = navigation_toolbar.addAction(load_icon(icon_name), text, callback)
+            action.setToolTip(tooltip)
 
         self.url_bar = QLineEdit()
-        self.url_bar.setPlaceholderText("Search or enter website name")
+        self.url_bar.setPlaceholderText("Search or enter url")
         self.url_bar.setClearButtonEnabled(True)
-        self.url_bar.setMinimumWidth(280)
+        self.url_bar.setMinimumWidth(600)
         self.url_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.url_bar.returnPressed.connect(self.navigate_to_url)
         navigation_toolbar.addWidget(self.url_bar)
@@ -597,13 +614,24 @@ class FlameDarknessWindow(QMainWindow):
         tools_toolbar.setMovable(False)
         tools_toolbar.setFloatable(False)
         self.addToolBar(tools_toolbar)
-        self.bookmark_action = tools_toolbar.addAction("Bookmark", self.add_bookmark)
-        self.bookmark_action.setToolTip("Bookmark this page")
-        self.bookmarks_action = tools_toolbar.addAction("Bookmarks", self.show_bookmarks)
-        self.bookmarks_action.setToolTip("Your bookmarks (this session only)")
-        tools_toolbar.addAction("History", self.show_history)
-        tools_toolbar.addAction("Downloads", self.show_downloads)
-        tools_toolbar.addAction("Settings", self.open_settings)
+        tools_toolbar.setIconSize(QSize(20, 20))
+        self.bookmark_icon = load_icon("bookmark")
+        self.bookmarked_icon = load_icon("bookmark_filled")
+
+        self.bookmark_action = tools_toolbar.addAction(
+            self.bookmark_icon, "☆", self.add_bookmark
+        )
+        self.bookmark_action.setToolTip("Bookmark this page (Ctrl+D)")
+
+        for icon_name, text, tooltip, callback in (
+            ("bookmarks", "Bookmarks", "Your bookmarks (this session only)", self.show_bookmarks),
+            ("history", "History", "History", self.show_history),
+            ("downloads", "Downloads", "Downloads", self.show_downloads),
+            ("settings", "Settings", "Settings (Ctrl+,)", self.open_settings),
+        ):
+            action = tools_toolbar.addAction(load_icon(icon_name), text, callback)
+            action.setToolTip(tooltip)
+        self.bookmarks_action = tools_toolbar.actions()[1]
 
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
@@ -640,6 +668,12 @@ class FlameDarknessWindow(QMainWindow):
         self.setCentralWidget(center)
         self.statusBar().showMessage("Private browsing · History and cookies are cleared when you close the browser")
         self._build_settings_page()
+
+    def set_bookmark_state(self, bookmarked):
+        self.bookmark_action.setIcon(
+            self.bookmarked_icon if bookmarked else self.bookmark_icon
+        )
+        self.bookmark_action.setText("★" if bookmarked else "☆")  # fallback
 
     def _build_settings_page(self):
         content = QWidget()
@@ -1155,8 +1189,8 @@ class FlameDarknessWindow(QMainWindow):
         if view is not self.active_view():
             return
         self.url_bar.setText(url.toString())
-        self.bookmark_action.setText(
-            "★" if any(item["url"] == url.toString() for item in self.bookmarks) else "☆"
+        self.set_bookmark_state(
+            any(item["url"] == url.toString() for item in self.bookmarks)
         )
         if url.scheme() in ("http", "https") and url.host():
             self.history.insert(0, {"title": url.host(), "url": url.toString()})
@@ -1206,13 +1240,13 @@ class FlameDarknessWindow(QMainWindow):
         view = self.active_view()
         if not view:
             self.url_bar.clear()
-            self.bookmark_action.setText("☆")
+            self.set_bookmark_state(False)
             self.setWindowTitle("Settings — Flame Darkness")
             return
         self.url_bar.setText(view.url().toString())
         self.setWindowTitle(f"{view.title() or 'New Tab'} — Flame Darkness")
-        self.bookmark_action.setText(
-            "★" if any(item["url"] == view.url().toString() for item in self.bookmarks) else "☆"
+        self.set_bookmark_state(
+            any(item["url"] == view.url().toString() for item in self.bookmarks)
         )
 
     def close_tab(self, index):
@@ -1237,11 +1271,11 @@ class FlameDarknessWindow(QMainWindow):
         url = view.url().toString()
         if any(item["url"] == url for item in self.bookmarks):
             self.bookmarks = [item for item in self.bookmarks if item["url"] != url]
-            self.bookmark_action.setText("☆")
+            self.set_bookmark_state(False)
             self.statusBar().showMessage("Bookmark removed", 2000)
         else:
             self.bookmarks.insert(0, {"title": view.title() or view.url().host(), "url": url})
-            self.bookmark_action.setText("★")
+            self.set_bookmark_state(True)
             self.statusBar().showMessage("Bookmark added", 2000)
 
     def show_bookmarks(self):
